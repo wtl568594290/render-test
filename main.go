@@ -11,6 +11,17 @@ import (
 var ImgUuidMap = make(map[string]string)
 
 func main() {
+	// 统一读取配置：OS 环境变量优先，.env 兜底
+	cfg := loadConfig(newEnvResolver())
+
+	// 出网客户端按 SYNC_PROXY 配置系统代理
+	syncHTTPClient = newSyncHTTPClient(cfg.SyncProxy)
+
+	// 若配置了 SYNC_REMOTE_URL，启动时先同步远端的 json 与图片，失败不阻塞启动
+	if err := syncFromRemote(cfg.SyncRemoteURL); err != nil {
+		logf("sync", "%v", err)
+	}
+
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.Default()
 	router.GET("/ping", func(c *gin.Context) {
@@ -117,5 +128,9 @@ func main() {
 		}
 		c.File(path)
 	})
-	router.Run() // 默认监听 0.0.0.0:8080
+	logf("http", "listen on %s", cfg.Addr)
+	if err := router.Run(cfg.Addr); err != nil {
+		logf("http", "run: %v", err)
+		os.Exit(1)
+	}
 }
